@@ -103,6 +103,14 @@ export const HEADLINE = {
 
 export const CALCULATING = '計算中…';
 
+/** W-02 のとき、結果の上に出す注意（残高の桁の入れ間違いに気づけるように）。 */
+export const PAYMENT_SHORT = {
+  title: '残高の桁を確かめてください',
+  body: (balance: string, interest: string, payment: string) =>
+    `残高 ${balance}だと、最初の毎月の利息は約${interest}で、毎月の返済額 ${payment}より多くなります。このままでは元金が減らず、利息が積み上がるので、結果が極端な数字になります。`,
+  toBalance: '残高の欄へ',
+};
+
 /** 残高と控除の満額ライン（OUT-23）。 */
 export const DEDUCTION_VIEW = {
   title: '残高と住宅ローン控除の満額ライン',

@@ -1,8 +1,8 @@
 // B〜E 結果：計算中の表示、見出し、指標、時期ごとの得する額。
 import type { CalcOutput } from '../../domain/types';
 import { fieldDomId, useApp } from '../context';
-import { DASH, exceedsYear, rate as fmtRate, slotLabel, yen } from '../format';
-import { CALCULATING, E09, FIELD_LABEL, HEADLINE, I01, I02, KPI, S02, S03 } from '../text';
+import { DASH, detail, exceedsYear, rate as fmtRate, slotLabel, yen } from '../format';
+import { CALCULATING, E09, FIELD_LABEL, HEADLINE, I01, I02, KPI, PAYMENT_SHORT, S02, S03 } from '../text';
 import { DeductionView, DeductionViewPending } from './DeductionView';
 
 /** 得になる計画か（丸めの誤差より大きく得するときだけ）。 */
@@ -71,6 +71,25 @@ function Headline({ out }: { out: CalcOutput }) {
           {t}
         </p>
       ))}
+    </div>
+  );
+}
+
+/** 毎月の返済額が最初の利息に足りないとき（W-02）、結果の上に残高の桁を確かめるよう出す。 */
+function PaymentShortNotice() {
+  const { state } = useApp();
+  const v = state.input.validation.value;
+  const input = v.input;
+  if (!input || input.monthlyPayment === null || !v.messages.some((m) => m.code === 'W-02')) return null;
+  const rate0 = input.rates[0]?.annualRate ?? 0;
+  const interest = (input.balance * rate0) / 12;
+  return (
+    <div class="notice notice-strong" role="note">
+      <p class="notice-title">{PAYMENT_SHORT.title}</p>
+      <p>{PAYMENT_SHORT.body(yen(input.balance), `${detail(interest)}万円`, `${detail(input.monthlyPayment)}万円`)}</p>
+      <button type="button" class="link-button" onClick={() => document.getElementById(fieldDomId('balance'))?.focus()}>
+        {PAYMENT_SHORT.toBalance}
+      </button>
     </div>
   );
 }
@@ -155,6 +174,7 @@ export function ResultPanel() {
           {error.value === 'timeout' ? S02 : S03}
         </p>
       )}
+      {!blocked && <PaymentShortNotice />}
       <div class={`result-body${slow.value ? ' is-dim' : ''}`}>
         {blocked ? <ErrorHeadline fields={errorFields} /> : out ? <Headline out={out} /> : <PendingHeadline />}
         <KpiGrid out={out} blocked={blocked} />
