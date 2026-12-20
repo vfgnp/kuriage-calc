@@ -1,8 +1,9 @@
 // F 入力：ローン、金利の予想、繰上返済（F-3）、住宅ローン控除（F-4）。
+import { useState } from 'preact/hooks';
 import { FIELD_SPECS, type NumField } from '../../app/helpers';
 import { NumberField, type NumberFieldProps } from '../common/NumberField';
 import { useApp } from '../context';
-import { FIELD_LABEL, HINT } from '../text';
+import { FIELD_LABEL, HINT, METHOD_HELP } from '../text';
 import { messagesFor } from './fields';
 import { LoanFields } from './LoanFields';
 import { RateSteps } from './RateSteps';
@@ -29,6 +30,8 @@ function BudgetFields() {
   const { state, actions } = useApp();
   const f = useField();
   const method = state.input.raw.value.method;
+  // 説明を出している方式（マウスを乗せた・フォーカスした・タップした）。Esc で閉じる
+  const [help, setHelp] = useState<'shorten' | 'reduce' | null>(null);
   return (
     <fieldset class="group">
       <legend>
@@ -47,16 +50,41 @@ function BudgetFields() {
               ['reduce', '返済額軽減型'],
             ] as const
           ).map(([value, label]) => (
-            <label key={value} class="radio">
-              <input
-                type="radio"
-                name="method"
-                value={value}
-                checked={method === value}
-                onChange={() => actions.setMethod(value)}
-              />
-              <span>{label}</span>
-            </label>
+            <span
+              key={value}
+              class="radio-wrap"
+              onMouseEnter={() => setHelp(value)}
+              onMouseLeave={() => setHelp((h) => (h === value ? null : h))}
+              onFocusIn={() => setHelp(value)}
+              onFocusOut={() => setHelp((h) => (h === value ? null : h))}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && help !== null) {
+                  e.stopPropagation();
+                  setHelp(null);
+                }
+              }}
+            >
+              <label class="radio">
+                <input
+                  type="radio"
+                  name="method"
+                  value={value}
+                  checked={method === value}
+                  aria-describedby={`method-help-${value}`}
+                  onChange={() => actions.setMethod(value)}
+                  onClick={() => setHelp(value)}
+                />
+                <span>{label}</span>
+              </label>
+              <span id={`method-help-${value}`} role="tooltip" class={`tooltip${help === value ? ' is-open' : ''}`}>
+                <strong>{METHOD_HELP[value].title}</strong>
+                {METHOD_HELP[value].lines.map((t) => (
+                  <span key={t} class="tooltip-line">
+                    {t}
+                  </span>
+                ))}
+              </span>
+            </span>
           ))}
         </div>
       </fieldset>

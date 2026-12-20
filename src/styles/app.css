@@ -564,6 +564,48 @@ select {
   border-radius: 10px;
   cursor: pointer;
 }
+.radio-wrap {
+  position: relative;
+  display: inline-flex;
+}
+/* 方式の説明。閉じているときも読み上げ（aria-describedby）には残す */
+.tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  width: min(300px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 4px 16px rgb(6 34 46 / 0.18);
+  font-size: 13px;
+  line-height: 1.6;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.radio-wrap:last-child .tooltip {
+  left: auto;
+  right: 0;
+}
+.tooltip.is-open {
+  visibility: visible;
+  opacity: 1;
+}
+.tooltip strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.tooltip-line {
+  display: block;
+}
+.tooltip-line + .tooltip-line {
+  margin-top: 4px;
+}
 .radio input,
 .check input {
   width: 20px;
