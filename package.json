@@ -1,0 +1,53 @@
+{
+  "name": "kuriage-calc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "住宅ローンの繰上返済タイミング計算アプリ",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/check-build.mjs",
+    "test": "vitest run --exclude \"tests/perf/**\"",
+    "test:watch": "vitest --exclude \"tests/perf/**\"",
+    "bench": "vitest run tests/perf",
+    "typecheck": "tsc --noEmit",
+    "lint": "node scripts/check-arch.mjs",
+    "check": "npm run typecheck && npm run lint && npm test",
+    "icons": "node scripts/make-icons.mjs",
+    "preview": "vite preview --port 4173 --strictPort --host 127.0.0.1",
+    "coverage": "vitest run --coverage --exclude \"tests/perf/**\"",
+    "e2e": "playwright test",
+    "lighthouse": "lhci autorun && lhci autorun --config=lighthouserc.dark.json"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.12.0",
+    "javascript-lp-solver": "1.2.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@lhci/cli": "^0.18.0",
+    "@playwright/test": "^1.66.1",
+    "@testing-library/preact": "^3.2.6",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^5.0.1",
+    "jsdom": "^31.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.9"
+    },
+    "glob": {
+      "minimatch": "^11.0.19"
+    },
+    "rollup": "npm:@rollup/wasm-node@4.71.1"
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+.lighthouseci/
+tests/perf/last-run.txt
+*.log
+.DS_Store
+Thumbs.db
+# このアプリ（Claude）のプレビュー設定。手元だけで使う
+.claude/

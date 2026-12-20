@@ -1,0 +1,435 @@
+// @vitest-environment jsdom
+// 画面の部品テスト（基本設計書 10章）：入力 → 表示の更新、メッセージ、見出しの出し分け、ダイアログの流れ。
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { DEFAULT_STORED, FORMAT_VERSION } from '../../src/domain/raw';
+import { encodeInput } from '../../src/infra/share/urlCodec';
+import { KEYS } from '../../src/infra/storage/scenarioRepository';
+import { DISCLAIMER } from '../../src/ui/text';
+import { MemoryStorage } from '../fakes';
+import { setup } from './setup';
+
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const type = (el: HTMLInputElement, text: string) => {
+  fireEvent.focus(el);
+  el.value = text;
+  fireEvent.input(el);
+};
+const openScenarioMenu = () => fireEvent.click(screen.getByRole('button', { name: /^シナリオ：/ }));
+const menuItem = (name: string) => screen.getByRole('button', { name });
+
+describe('起動と既定値', () => {
+  it('S5 既定値で「今すぐ」が最適、得する額 +168万円、しない場合の実質負担 758万円', async () => {
+    await setup();
+    expect(await screen.findByText('繰上返済は今すぐがいちばん得')).toBeTruthy();
+    expect(screen.getByText('+168万円', { selector: '.headline-gain' })).toBeTruthy();
+    expect(screen.getByText('300万円を返す')).toBeTruthy();
+    const kpi = screen.getByText('しない場合の実質負担').closest('.kpi') as HTMLElement;
+    expect(within(kpi).getByText('758万円')).toBeTruthy();
+  });
+
+  it('免責文は SPEC 6章の文そのままで常に表示する', async () => {
+    await setup();
+    expect(screen.getByText(DISCLAIMER)).toBeTruthy();
+  });
+
+  it('前回の入力で始める', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(KEYS.current, JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, balance: 2000 }, scenarioId: null } }));
+    await setup({ storage });
+    expect(field('今の残高').value).toBe('2000');
+  });
+
+  it('保存したデータが壊れていたら既定値で始めて知らせる（S-05）', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(KEYS.scenarios, '[[[');
+    await setup({ storage });
+    expect(await screen.findByText('保存したデータの一部が読めなかったため、既定値で始めました')).toBeTruthy();
+    expect(field('今の残高').value).toBe('3500');
+  });
+});
+
+describe('入力チェックの表示', () => {
+  it('V-01 残高を消しても入力中はエラーを出さず、フォーカスが外れたら出す', async () => {
+    await setup();
+    const el = field('今の残高');
+    type(el, '');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText('残高を入れてください（1万円以上）')).toBeNull();
+    expect(screen.getByText('繰上返済は今すぐがいちばん得')).toBeTruthy();
+
+    fireEvent.blur(el);
+    expect(await screen.findByText('残高を入れてください（1万円以上）')).toBeTruthy();
+    expect(el.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('button', { name: '入力を確かめてください（今の残高）' })).toBeTruthy();
+    // 金額の欄はすべて「−」
+    const kpi = screen.getByText('しない場合の実質負担').closest('.kpi') as HTMLElement;
+    expect(within(kpi).getByText('−')).toBeTruthy();
+
+    // 見出しを押すとその欄に移る
+    fireEvent.click(screen.getByRole('button', { name: '入力を確かめてください（今の残高）' }));
+    expect(document.activeElement).toBe(el);
+
+    type(el, '3500');
+    fireEvent.blur(el);
+    await waitFor(() => expect(screen.queryByText('残高を入れてください（1万円以上）')).toBeNull());
+    expect(await screen.findByText('繰上返済は今すぐがいちばん得')).toBeTruthy();
+  });
+
+  it('V-11 小数の桁を超えたら四捨五入して、欄の下で知らせる（入力欄の文字は変えない）', async () => {
+    await setup();
+    const el = field('手数料（1回あたり）');
+    type(el, '１.２６');
+    fireEvent.blur(el);
+    expect(await screen.findByText('1.3として計算しています（小数第1位まで）')).toBeTruthy();
+    expect(el.value).toBe('１.２６');
+  });
+
+  it('整数部の桁を超える文字は入力できない', async () => {
+    await setup();
+    const el = field('今の残高');
+    type(el, '1234567');
+    expect(el.value).toBe('3500');
+  });
+
+  it('上下の矢印キーで刻みの分だけ増減する', async () => {
+    await setup();
+    const el = field('今の残高');
+    fireEvent.keyDown(el, { key: 'ArrowUp' });
+    expect(field('今の残高').value).toBe('3510');
+  });
+
+  it('返済額が空欄のあいだは「次の返済額見直しまで」を無効にする', async () => {
+    await setup();
+    expect(field('次の返済額見直しまで').disabled).toBe(true);
+    type(field('今の毎月の返済額'), '10');
+    await waitFor(() => expect(field('次の返済額見直しまで').disabled).toBe(false));
+  });
+});
+
+describe('金利の表', () => {
+  it('「＋ 行を足す」で最後の行の5年後・同じ金利の行を足し、その欄にフォーカスを移す', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: '＋ 行を足す' }));
+    const added = field('5行目 何年後から');
+    expect(added.value).toBe('15');
+    expect(field('5行目 金利').value).toBe('1.5');
+    await waitFor(() => expect(document.activeElement).toBe(added));
+  });
+
+  it('1行目は削除できず、「何年後から」は 0 で書き換えられない', async () => {
+    await setup();
+    expect(screen.queryByRole('button', { name: '1行目を削除' })).toBeNull();
+    expect(field('1行目 何年後から').readOnly).toBe(true);
+  });
+
+  it('フォーカスが外れたときに「何年後から」の順に並べ替える', async () => {
+    await setup();
+    const el = field('2行目 何年後から');
+    type(el, '7');
+    expect(field('2行目 何年後から').value).toBe('7'); // 入力中は動かさない
+    fireEvent.blur(el);
+    await waitFor(() => expect(field('3行目 何年後から').value).toBe('7'));
+    expect(field('2行目 何年後から').value).toBe('5');
+  });
+});
+
+describe('シナリオ', () => {
+  it('名前を付けて保存 → 変更すると「●」→ 上書き保存で消える', async () => {
+    const { storage } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    const name = (await screen.findByLabelText('シナリオ名')) as HTMLInputElement;
+    expect(name.value).toBe('シナリオ 1');
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('保存しました')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'シナリオ：シナリオ 1' })).toBeTruthy();
+    expect(JSON.parse(storage.getItem(KEYS.scenarios) ?? '{}').data).toHaveLength(1);
+
+    type(field('今の残高'), '3000');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'シナリオ：シナリオ 1 ●' })).toBeTruthy());
+
+    openScenarioMenu();
+    fireEvent.click(menuItem('上書き保存'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'シナリオ：シナリオ 1' })).toBeTruthy());
+  });
+
+  it('V-21・V-23 名前が空や同じ名前なら保存せず、欄の下にエラーを出す', async () => {
+    const { app } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    const name = (await screen.findByLabelText('シナリオ名')) as HTMLInputElement;
+    fireEvent.input(name, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('名前を入れてください')).toBeTruthy();
+    fireEvent.input(name, { target: { value: 'シナリオ 1' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    expect(await screen.findByText('同じ名前のシナリオがあります。ほかの名前にしてください')).toBeTruthy();
+    expect(app.state.scenarios.list.value).toHaveLength(1);
+  });
+
+  it('保存していない変更があるまま切り替えると確認する（DLG-03）', async () => {
+    const { app } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+    openScenarioMenu();
+    fireEvent.click(menuItem('複製'));
+    expect(await screen.findByText('複製しました')).toBeTruthy();
+    expect(app.state.scenarios.current.value?.name).toBe('シナリオ 1のコピー');
+
+    type(field('今の残高'), '1000');
+    await waitFor(() => expect(app.state.scenarios.dirty.value).toBe(true));
+    openScenarioMenu();
+    fireEvent.click(menuItem('シナリオ 1'));
+    expect(await screen.findByText('「シナリオ 1のコピー」の変更を保存しますか？')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '保存しない' }));
+    await waitFor(() => expect(app.state.scenarios.current.value?.name).toBe('シナリオ 1'));
+    expect(field('今の残高').value).toBe('3500');
+  });
+
+  it('削除は確認してから行い、入力中の内容は残す（DLG-04）', async () => {
+    const { app } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+    openScenarioMenu();
+    fireEvent.click(menuItem('削除'));
+    expect(await screen.findByText('「シナリオ 1」を削除します。元には戻せません')).toBeTruthy();
+    // 最初のフォーカスは「取り消し」
+    expect(document.activeElement?.textContent).toBe('取り消し');
+    fireEvent.click(screen.getByRole('button', { name: '削除' }));
+    await waitFor(() => expect(app.state.scenarios.list.value).toHaveLength(0));
+    expect(screen.getByRole('button', { name: 'シナリオ：保存していない入力' })).toBeTruthy();
+  });
+
+  it('シナリオを開いていないとき、上書き保存・名前の変更・複製・削除は押せない', async () => {
+    await setup();
+    openScenarioMenu();
+    for (const name of ['上書き保存', '名前の変更', '複製', '削除']) expect((menuItem(name) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('URL と JSON', () => {
+  it('#s= 付きの URL で起動すると確認し、読み込むと新しいシナリオにして URL から消す', async () => {
+    const hash = await encodeInput({ ...DEFAULT_STORED, balance: 2000 });
+    const { app, shared } = await setup({ hash });
+    expect(await screen.findByText('この内容を読み込みますか？')).toBeTruthy();
+    expect(screen.getByText('2,000万円')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '読み込む' }));
+    await waitFor(() => expect(field('今の残高').value).toBe('2000'));
+    expect(app.state.scenarios.current.value?.name).toBe('URL から読み込み（2026-12-19）');
+    expect(shared.hashCleared).toBe(true);
+    expect(await screen.findByText('読み込みました')).toBeTruthy();
+  });
+
+  const KEEP_NOTE = '保存していない今の入力は、先にシナリオとして保存してから切り替えます。';
+
+  it('保存していない入力は、読み込む前にシナリオとして自動で保存する', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(KEYS.current, JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, balance: 2500 }, scenarioId: null } }));
+    const { app } = await setup({ storage, hash: await encodeInput({ ...DEFAULT_STORED, balance: 2000 }) });
+    expect(await screen.findByText(KEEP_NOTE)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '読み込む' }));
+    expect(await screen.findByText('読み込みました。前の入力は「保存していない入力」のシナリオに保存しました')).toBeTruthy();
+    const list = app.state.scenarios.list.value;
+    expect(list.map((x) => x.name)).toEqual(['保存していない入力（2026-12-19）', 'URL から読み込み（2026-12-19）']);
+    expect(list[0]!.input.balance).toBe(2500);
+    expect(field('今の残高').value).toBe('2000');
+    expect(app.state.scenarios.current.value?.name).toBe('URL から読み込み（2026-12-19）');
+  });
+
+  it('開いているシナリオに「●」があるときも、その変更を別のシナリオとして残す（元のシナリオは書き換えない）', async () => {
+    const storage = new MemoryStorage();
+    const saved = { id: 'a', name: 'A', savedAt: '', input: DEFAULT_STORED };
+    storage.setItem(KEYS.scenarios, JSON.stringify({ version: 1, data: [saved] }));
+    storage.setItem(KEYS.current, JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, balance: 2500 }, scenarioId: 'a' } }));
+    const { app } = await setup({ storage, hash: await encodeInput({ ...DEFAULT_STORED, balance: 2000 }) });
+    expect(await screen.findByText(KEEP_NOTE)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '読み込む' }));
+    await waitFor(() => expect(app.state.scenarios.list.value).toHaveLength(3));
+    const [a, kept] = app.state.scenarios.list.value;
+    expect(a!.input.balance).toBe(3500);
+    expect(kept!.input.balance).toBe(2500);
+  });
+
+  it('既定値のまま（または保存済み）なら、自動保存はしない', async () => {
+    const { app } = await setup({ hash: await encodeInput({ ...DEFAULT_STORED, balance: 2000 }) });
+    expect(await screen.findByText('この内容を読み込みますか？')).toBeTruthy();
+    expect(screen.queryByText(KEEP_NOTE)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '読み込む' }));
+    expect(await screen.findByText('読み込みました')).toBeTruthy();
+    expect(app.state.scenarios.list.value).toHaveLength(1);
+  });
+
+  it('自動保存の分まで入りきらないときは読み込まず、URL は残す', async () => {
+    const storage = new MemoryStorage();
+    const list49 = Array.from({ length: 49 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, savedAt: '', input: DEFAULT_STORED }));
+    storage.setItem(KEYS.scenarios, JSON.stringify({ version: 1, data: list49 }));
+    storage.setItem(KEYS.current, JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, balance: 2500 }, scenarioId: null } }));
+    const { app, shared } = await setup({ storage, hash: await encodeInput({ ...DEFAULT_STORED, balance: 2000 }) });
+    fireEvent.click(await screen.findByRole('button', { name: '読み込む' }));
+    expect(await screen.findByText('保存できるシナリオは50件までです。使わないシナリオを削除してください')).toBeTruthy();
+    expect(app.state.scenarios.list.value).toHaveLength(49);
+    expect(field('今の残高').value).toBe('2500');
+    expect(shared.hashCleared).toBe(false);
+  });
+
+  it('シナリオが50件なら読み込まず、URL は残す（削除してから読み込み直せる）', async () => {
+    const storage = new MemoryStorage();
+    const list = Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, savedAt: '', input: DEFAULT_STORED }));
+    storage.setItem(KEYS.scenarios, JSON.stringify({ version: 1, data: list }));
+    const { app, shared } = await setup({ storage, hash: await encodeInput({ ...DEFAULT_STORED, balance: 2000 }) });
+    fireEvent.click(await screen.findByRole('button', { name: '読み込む' }));
+    expect(await screen.findByText('保存できるシナリオは50件までです。使わないシナリオを削除してください')).toBeTruthy();
+    expect(app.state.scenarios.list.value).toHaveLength(50);
+    expect(shared.hashCleared).toBe(false);
+  });
+
+  it('「やめる」なら入力を変えず、URL から #s= を消す', async () => {
+    const hash = await encodeInput({ ...DEFAULT_STORED, balance: 2000 });
+    const { app, shared } = await setup({ hash });
+    fireEvent.click(await screen.findByRole('button', { name: 'やめる' }));
+    expect(field('今の残高').value).toBe('3500');
+    expect(app.state.scenarios.list.value).toHaveLength(0);
+    expect(shared.hashCleared).toBe(true);
+  });
+
+  it('壊れた URL は読み込まずに理由を知らせる', async () => {
+    await setup({ hash: 'zAAAA' });
+    expect(await screen.findByText('読み込めませんでした（URL が途中で切れているか、壊れています）')).toBeTruthy();
+    expect(screen.queryByText('この内容を読み込みますか？')).toBeNull();
+  });
+
+  it('URL をコピーすると、金額が含まれることを知らせる', async () => {
+    const { shared } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('URL をコピー'));
+    expect(await screen.findByText('URL をコピーしました。この URL には入力した金額が含まれます')).toBeTruthy();
+    expect(shared.urls[0]).toMatch(/#s=z/);
+  });
+
+  it('JSON を読み込むと一覧を出し、選んだものを追加する（同じ名前には（2））', async () => {
+    const { app } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    fireEvent.input(await screen.findByLabelText('シナリオ名'), { target: { value: 'A' } });
+    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(app.state.scenarios.list.value).toHaveLength(1));
+
+    const text = JSON.stringify({
+      app: 'kuriage-calc',
+      version: FORMAT_VERSION,
+      exportedAt: '',
+      scenarios: [
+        { name: 'A', savedAt: '', input: DEFAULT_STORED },
+        { name: 'B', savedAt: '', input: { ...DEFAULT_STORED, balance: 1000 } },
+      ],
+    });
+    await app.actions.importJsonFile(new File([text], 'x.json', { type: 'application/json' }));
+    expect(await screen.findByText('JSON の読み込み')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: 'A' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '追加する' }));
+    expect(await screen.findByText('2件追加しました')).toBeTruthy();
+    expect(app.state.scenarios.list.value.map((s) => s.name)).toEqual(['A', 'A（2）', 'B']);
+    expect(field('今の残高').value).toBe('3500');
+  });
+
+  it('JSON で保存は、選んだ範囲のシナリオを書き出す', async () => {
+    const { shared } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('今のシナリオ'));
+    await waitFor(() => expect(shared.exported).toHaveLength(1));
+    expect(shared.exported[0]?.[0]?.name).toBe('保存していない入力');
+  });
+});
+
+describe('アプリメニュー', () => {
+  it('既定値に戻す（DLG-06）', async () => {
+    await setup();
+    type(field('今の残高'), '1000');
+    fireEvent.click(screen.getByRole('button', { name: 'アプリのメニュー' }));
+    fireEvent.click(menuItem('既定値に戻す'));
+    fireEvent.click(await screen.findByRole('button', { name: '戻す' }));
+    await waitFor(() => expect(field('今の残高').value).toBe('3500'));
+  });
+
+  it('すべてのデータを削除（DLG-07）で kuriage-calc/ のキーを消す', async () => {
+    const { storage } = await setup();
+    openScenarioMenu();
+    fireEvent.click(menuItem('名前を付けて保存'));
+    fireEvent.click(await screen.findByRole('button', { name: '保存' }));
+    await waitFor(() => expect(storage.getItem(KEYS.scenarios)).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'アプリのメニュー' }));
+    fireEvent.click(menuItem('すべてのデータを削除'));
+    fireEvent.click(await screen.findByRole('button', { name: 'すべて削除' }));
+    expect(await screen.findByText('すべて削除しました')).toBeTruthy();
+    expect(storage.keys().filter((k) => k.startsWith('kuriage-calc/'))).toEqual([]);
+  });
+
+  it('診断情報をコピーには金額を含めない', async () => {
+    const { shared } = await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'アプリのメニュー' }));
+    fireEvent.click(menuItem('診断情報をコピー'));
+    expect(await screen.findByText('診断情報をコピーしました')).toBeTruthy();
+    expect(shared.copied[0]).not.toContain('3500');
+  });
+});
+
+describe('くわしく見る', () => {
+  it('開くと計画の比較・明細・シナリオ比較を出し、開閉の状態を端末に覚える', async () => {
+    const { storage, calls } = await setup();
+    expect(screen.queryByText('計画の比較')).toBeNull();
+    expect(calls.robust).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'くわしく見る' }));
+    expect(await screen.findByText('計画の比較')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: '分けた最適' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: '自分で決めた計画' })).toHaveProperty('disabled', true);
+    expect(screen.getByText('シナリオを保存すると、ここで金利の違いを比べられます')).toBeTruthy();
+    await waitFor(() => expect(calls.robust).toBe(1));
+    expect((await screen.findAllByText(/今の計画は得でなくなります|答えは変わりません/)).length).toBeGreaterThan(0);
+    expect(JSON.parse(storage.getItem(KEYS.ui) ?? '{}').data.detailOpen).toBe(true);
+  });
+
+  it('自分で決めた計画を足すと、比較表の列に結果が出る', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'くわしく見る' }));
+    fireEvent.click(await screen.findByRole('button', { name: '＋ 1回を足す' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '自分で決めた計画' })).toHaveProperty('disabled', false));
+    const table = screen.getByText('計画の比較').parentElement as HTMLElement;
+    expect(within(table).getAllByText('今すぐ 100万円').length).toBeGreaterThan(0);
+  });
+
+  it('控除の上限の計算補助：両方入れると式と「上限に入れる」を出す', async () => {
+    await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'くわしく見る' }));
+    type(await screen.findByLabelText('所得税額'), '20');
+    type(field('課税総所得金額'), '400');
+    fireEvent.click(await screen.findByRole('button', { name: '上限に入れる' }));
+    expect(await screen.findByText('上限を29.75万円にしました')).toBeTruthy();
+    expect(field('1年に引ける税額の上限').value).toBe('29.75');
+  });
+});
+
+describe('新しい版のお知らせ（BNR-01）', () => {
+  it('新しい版が見つかると帯を出し、「あとで」で閉じる', async () => {
+    const { updates } = await setup();
+    expect(screen.queryByText('新しい版があります')).toBeNull();
+    updates.onAvailable?.();
+    expect(await screen.findByText('新しい版があります')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'あとで' }));
+    await waitFor(() => expect(screen.queryByText('新しい版があります')).toBeNull());
+    expect(updates.applied).toBe(0);
+  });
+
+  it('「更新する」は、待っている入力の保存を済ませてから切り替える', async () => {
+    const { updates, storage } = await setup();
+    updates.onAvailable?.();
+    type(field('今の残高'), '2800');
+    fireEvent.click(await screen.findByRole('button', { name: '更新する' }));
+    expect(updates.applied).toBe(1);
+    expect(JSON.parse(storage.getItem(KEYS.current) ?? '{}').data.input.balance).toBe(2800);
+  });
+});

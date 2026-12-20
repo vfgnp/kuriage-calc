@@ -1,0 +1,22 @@
+# 依存の更新（基本設計書 9章）。npm と GitHub Actions を毎週確かめる。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      dev-minor-patch:
+        dependency-type: development
+        update-types: [minor, patch]
+    # javascript-lp-solver は中身とライセンスを確かめてから上げるため、自動では上げない
+    ignore:
+      - dependency-name: javascript-lp-solver
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']

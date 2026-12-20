@@ -1,0 +1,65 @@
+/* 色・余白・セーフエリア（基本設計書 1.2）。配色はプロトタイプにそろえ、文字のコントラストは 4.5:1 以上にする。 */
+:root {
+  color-scheme: light dark;
+  --bg: #dff1f7;
+  --ink: #06222e;
+  --sub: #3a5662;
+  --card: #ffffff;
+  --line: #b9dbe6;
+  --field: #ffffff;
+  --field-line: #7fa9b8;
+  /* アクセント（最適なものだけに使う）。文字に使う色は背景とのコントラストを確保する */
+  --hot: #ff2e7e;
+  --hot-ink: #c4004f;
+  --hot-soft: #ffe1ec;
+  --bar: #6aa9bd;
+  --error: #c0182c;
+  --warn: #8a5300;
+  --focus: #0b6bcb;
+  --danger-bg: #c0182c;
+  --danger-ink: #ffffff;
+  --primary-bg: #06222e;
+  --primary-ink: #ffffff;
+  --shadow: 0 1px 3px rgb(6 34 46 / 0.12);
+
+  --gap: 16px;
+  --radius: 12px;
+  --pad-x: 16px;
+  --header-h: 56px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  --font: system-ui, -apple-system, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', Meiryo, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #06222e;
+    --ink: #dff1f7;
+    --sub: #9cc3d1;
+    --card: #0c3242;
+    --line: #1d4b5c;
+    --field: #082a38;
+    --field-line: #4a7d8e;
+    --hot: #ff2e7e;
+    --hot-ink: #ff78aa;
+    --hot-soft: #4a1630;
+    --bar: #4f8ea3;
+    --error: #ff8a96;
+    --warn: #f3c06b;
+    --focus: #7cc4ff;
+    --danger-bg: #ff6b7a;
+    --danger-ink: #2a0007;
+    --primary-bg: #dff1f7;
+    --primary-ink: #06222e;
+    --shadow: none;
+  }
+}
+
+@media (min-width: 821px) {
+  :root {
+    --pad-x: 24px;
+  }
+}
