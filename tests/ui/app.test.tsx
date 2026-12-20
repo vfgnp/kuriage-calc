@@ -86,6 +86,32 @@ describe('起動と既定値', () => {
     expect(view.container.querySelector('.deduction-view .chart-tip')!.textContent).toBe('2031年末 残高 2,979万円／計画 2,652万円・控除 20.9／18.6万円');
   });
 
+  it('方式のボタンにマウスを乗せる・フォーカスすると説明が出て、離す・Esc で消える', async () => {
+    await setup();
+    const shorten = screen.getByRole('radio', { name: '期間短縮型' });
+    const reduce = screen.getByRole('radio', { name: '返済額軽減型' });
+    const tipOf = (r: HTMLElement) => document.getElementById(r.getAttribute('aria-describedby') ?? '')!;
+    // 読み上げ用に、閉じていても説明はつながっている
+    expect(tipOf(shorten).textContent).toContain('毎月の返済額はそのままで、返済期間を短くします。');
+    expect(tipOf(reduce).textContent).toContain('返済期間はそのままで、毎月の返済額を下げます。');
+    expect(tipOf(shorten).classList.contains('is-open')).toBe(false);
+
+    fireEvent.mouseEnter(shorten.closest('.radio-wrap')!);
+    expect(tipOf(shorten).classList.contains('is-open')).toBe(true);
+    fireEvent.mouseLeave(shorten.closest('.radio-wrap')!);
+    expect(tipOf(shorten).classList.contains('is-open')).toBe(false);
+
+    fireEvent.focusIn(reduce);
+    expect(tipOf(reduce).classList.contains('is-open')).toBe(true);
+    expect(tipOf(shorten).classList.contains('is-open')).toBe(false);
+    fireEvent.keyDown(reduce, { key: 'Escape' });
+    expect(tipOf(reduce).classList.contains('is-open')).toBe(false);
+
+    // タップ（クリック）でも出る
+    fireEvent.click(shorten);
+    expect(tipOf(shorten).classList.contains('is-open')).toBe(true);
+  });
+
   it('毎月の返済額が利息に足りないときは、結果の上に残高の桁を確かめるよう出す', async () => {
     const storage = new MemoryStorage();
     // 6,315.8万円のつもりで 63,158万円と入れた例（金利 0.75%、毎月17.5万円）
