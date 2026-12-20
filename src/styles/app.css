@@ -927,3 +927,161 @@ select {
     animation: none !important;
   }
 }
+
+/* ---- 残高と控除の満額ライン ---- */
+.deduction-view {
+  margin-top: 8px;
+}
+.chart-svg {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  display: block;
+}
+.legend {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.swatch {
+  display: inline-block;
+  width: 18px;
+  height: 0;
+  border-top: 2px solid var(--bar);
+}
+.swatch-plan {
+  border-top: 3px solid var(--hot);
+}
+.swatch-line {
+  border-top: 2px dashed var(--sub);
+}
+.swatch-guide {
+  width: 0;
+  height: 12px;
+  border-top: 0;
+  border-left: 1px dashed var(--hot-ink);
+  margin: 0 8px;
+}
+.swatch-band {
+  width: 14px;
+  height: 10px;
+  border: 0;
+  background: var(--hot-soft);
+}
+.chart-caption {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.deduction-view .ded-band {
+  fill: var(--hot-soft);
+  opacity: 0.6;
+}
+.deduction-view .axis {
+  stroke: var(--line);
+}
+.deduction-view .tick {
+  fill: var(--sub);
+  font-size: 12px;
+}
+.deduction-view .ref-line {
+  stroke: var(--sub);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.deduction-view .ref-tick {
+  fill: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.deduction-view .line-base {
+  fill: none;
+  stroke: var(--bar);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.deduction-view .line-plan {
+  fill: none;
+  stroke: var(--hot);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.deduction-view .dot-base {
+  fill: var(--bar);
+}
+.deduction-view .dot-plan {
+  fill: var(--hot);
+  stroke: var(--card);
+  stroke-width: 1;
+}
+.deduction-view .cursor {
+  stroke: var(--sub);
+  stroke-width: 1;
+}
+.deduction-view .hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.deduction-view .bar-base {
+  fill: var(--bar);
+}
+.deduction-view .bar-plan {
+  fill: var(--hot);
+}
+.deduction-view .is-active rect {
+  opacity: 0.75;
+}
+.deduction-view .chart-tip {
+  min-height: 3em;
+}
+.deduction-view .axis-title {
+  fill: var(--sub);
+  font-size: 12px;
+}
+.deduction-view .end-label {
+  fill: var(--ink);
+  font-size: 12px;
+}
+.deduction-view .end-name {
+  fill: var(--sub);
+}
+.deduction-view .end-plan,
+.deduction-view .end-plan .end-name {
+  fill: var(--hot-ink);
+  font-weight: 700;
+}
+.deduction-view .prepay-guide {
+  stroke: var(--hot-ink);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+.deduction-view .note-plan {
+  fill: var(--hot-ink);
+  font-size: 12px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 3px;
+}
+.deduction-notes {
+  margin: 10px 0 0;
+  padding-left: 1.2em;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.deduction-notes li + li {
+  margin-top: 4px;
+}
+.kpi-wide {
+  grid-column: 1 / -1;
+}

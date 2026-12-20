@@ -18,13 +18,80 @@ const openScenarioMenu = () => fireEvent.click(screen.getByRole('button', { name
 const menuItem = (name: string) => screen.getByRole('button', { name });
 
 describe('起動と既定値', () => {
-  it('S5 既定値で「今すぐ」が最適、得する額 +168万円、しない場合の実質負担 758万円', async () => {
+  it('S5 既定値で「今すぐ」が最適、返済総額が168万円少なくなる（実質負担 758万円 → 590万円）', async () => {
     await setup();
     expect(await screen.findByText('繰上返済は今すぐがいちばん得')).toBeTruthy();
-    expect(screen.getByText('+168万円', { selector: '.headline-gain' })).toBeTruthy();
+    expect(screen.getByText('168万円', { selector: '.headline-gain' })).toBeTruthy();
     expect(screen.getByText('300万円を返す')).toBeTruthy();
-    const kpi = screen.getByText('しない場合の実質負担').closest('.kpi') as HTMLElement;
-    expect(within(kpi).getByText('758万円')).toBeTruthy();
+    const kpi = (name: string) => screen.getByText(name).closest('.kpi') as HTMLElement;
+    // 返済総額 = 元金 3,500万円 + 実質負担（758万円 → 590万円）
+    expect(within(kpi('返済総額（控除を差し引いた額）')).getByText('4,258万円 → 4,090万円')).toBeTruthy();
+    expect(within(kpi('減る利息')).getByText('186万円')).toBeTruthy();
+    expect(within(kpi('減る控除')).getByText('18万円')).toBeTruthy();
+    expect(within(kpi('減る控除')).getByText('221万円 → 203万円')).toBeTruthy();
+  });
+
+  it('残高と控除の満額ライン：3,000万円の線と、下回る年を示す', async () => {
+    await setup();
+    expect(await screen.findByText('残高と住宅ローン控除の満額ライン')).toBeTruthy();
+    expect(screen.getByText('満額ライン 3,000万円（控除21.0万円/年）')).toBeTruthy();
+    expect(screen.getByText(/年末の残高が3,000万円以上なら、控除は満額の21.0万円です（控除の対象になる残高の上限 3,000万円）/)).toBeTruthy();
+    expect(screen.getByText('繰上返済しない：2031年末に満額ラインを下回り、その年から控除が減ります')).toBeTruthy();
+    expect(screen.getByText('最適な計画：2028年末に満額ラインを下回り、その年から控除が減ります')).toBeTruthy();
+    expect(screen.getByText('最適な計画では、控除が合計18万円減りますが、利息が186万円減るので、返済総額は168万円少なくなります。')).toBeTruthy();
+    // 読み上げ用の表：控除の期間（11年）の分だけ控除額が入る
+    const table = screen.getByRole('table', { name: '年末の残高と控除額' });
+    expect(within(table).getByRole('rowheader', { name: '2026年' })).toBeTruthy();
+    const row2036 = within(table).getByRole('rowheader', { name: '2036年' }).closest('tr') as HTMLElement;
+    expect(within(row2036).getByText('17.7万円')).toBeTruthy();
+    const row2037 = within(table).getByRole('rowheader', { name: '2037年' }).closest('tr') as HTMLElement;
+    expect(within(row2037).getAllByText('−')).toHaveLength(2);
+  });
+
+  it('グラフに単位と注釈：軸の名前、線の端の残高、返す時期と額、控除の合計', async () => {
+    const { view } = await setup();
+    await screen.findByText('残高と住宅ローン控除の満額ライン');
+    const svgs = view.container.querySelectorAll('.deduction-view svg');
+    const balance = svgs[0]!.textContent!;
+    expect(balance).toContain('ローン残高（万円・各年12月末）');
+    expect(balance).toContain('しない2,237万円');
+    expect(balance).toContain('最適な計画1,861万円');
+    expect(balance).toContain('今すぐ300万円返す');
+    const bars = svgs[1]!.textContent!;
+    expect(bars).toContain('控除（万円/年）');
+    expect(bars).toContain('しない 221万円');
+    expect(bars).toContain('計画 203万円');
+    expect(screen.getByText('今の残高 3,500万円。グラフの年を押すと、その年末の残高と控除が出ます')).toBeTruthy();
+  });
+
+  it('何回かに分けて返すときは、返す時期と額を凡例に書く', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      KEYS.current,
+      JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, annualBudget: 1000, totalBudget: 3000, monthlyPayment: 10 }, scenarioId: null } }),
+    );
+    const { view } = await setup({ storage });
+    expect(await screen.findByText('点線＝返す時期（今すぐ 1,000万円、2027年1月 1,000万円、2028年1月 1,000万円）')).toBeTruthy();
+    expect(view.container.querySelectorAll('.deduction-view .prepay-guide')).toHaveLength(3);
+    expect(view.container.querySelector('.deduction-view .note-plan')).toBeNull();
+    expect(view.container.querySelectorAll('.deduction-view svg')[0]!.textContent).toContain('最適な計画完済');
+  });
+
+  it('グラフの年を押すと、その年末の残高と控除を出す', async () => {
+    const { view } = await setup();
+    await screen.findByText('残高と住宅ローン控除の満額ライン');
+    const hits = view.container.querySelectorAll('.deduction-view svg')[0]!.querySelectorAll('.hit');
+    fireEvent.mouseEnter(hits[5]!);
+    fireEvent.click(hits[5]!);
+    expect(view.container.querySelector('.deduction-view .chart-tip')!.textContent).toBe('2031年末 残高 2,979万円／計画 2,652万円・控除 20.9／18.6万円');
+  });
+
+  it('税額の上限が小さいときは、上限 ÷ 控除率 が満額ライン', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(KEYS.current, JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, taxLimit: 14 }, scenarioId: null } }));
+    await setup({ storage });
+    expect(await screen.findByText('満額ライン 2,000万円（控除14.0万円/年）')).toBeTruthy();
+    expect(screen.getByText(/引ける税額の上限 14万円 ÷ 控除率 0.7%/)).toBeTruthy();
   });
 
   it('免責文は SPEC 6章の文そのままで常に表示する', async () => {
@@ -62,7 +129,7 @@ describe('入力チェックの表示', () => {
     expect(el.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByRole('button', { name: '入力を確かめてください（今の残高）' })).toBeTruthy();
     // 金額の欄はすべて「−」
-    const kpi = screen.getByText('しない場合の実質負担').closest('.kpi') as HTMLElement;
+    const kpi = screen.getByText('返済総額（控除を差し引いた額）').closest('.kpi') as HTMLElement;
     expect(within(kpi).getByText('−')).toBeTruthy();
 
     // 見出しを押すとその欄に移る

@@ -1,43 +1,9 @@
-// E-1 時期ごとの得する額（OUT-21）。候補ごとに1行「時期｜棒｜+◯万円（◯万円を返す）」。
+// G 時期ごとの得する額（OUT-21。「くわしく見る」の中）。候補ごとに1行「時期｜棒｜+◯万円（◯万円を返す）」。
 import type { CalcOutput } from '../../domain/types';
 import { useApp } from '../context';
 import { gain as fmtGain, slotLabel, yen } from '../format';
 
-const TITLE = '時期ごとの得する額（1回だけ返す場合）';
-
-/**
- * 最初の結果が届くまでの枠。行数（返す時期の候補の数）は入力だけで決まるので、同じ高さを先に取っておき、
- * 結果が届いたときに下の入力欄がずれないようにする（CLS）。
- */
-export function GainBarsPending({ count }: { count: number }) {
-  const { thisYear } = useApp();
-  if (count <= 0) return null;
-  return (
-    <div class="gain-bars" aria-hidden="true">
-      <h3 class="sub-title">{TITLE}</h3>
-      <p class="hint">
-        <span class="plan-mark">●</span>
-        ＝分けた最適で返す時期
-      </p>
-      <div class="bars">
-        {Array.from({ length: count }, (_, slot) => (
-          <div key={slot} class="bar-row">
-            <span class="plan-mark" />
-            <span class="bar-when">
-              {slot === 0 ? '今すぐ' : `${thisYear + slot}年1月`}
-              {slot > 0 && <small>{slot}年後</small>}
-            </span>
-            <span class="bar-track" />
-            <span class="bar-value">
-              <span class="num">−</span>
-              <small>&nbsp;</small>
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+const TITLE = '1回で返すなら、いつがよいか（返済総額が少なくなる額。−は増える）';
 
 export function GainBars({ out }: { out: CalcOutput }) {
   const { thisYear } = useApp();
@@ -57,7 +23,7 @@ export function GainBars({ out }: { out: CalcOutput }) {
         </span>
         ＝分けた最適で返す時期
       </p>
-      <div class="bars" role="img" aria-label="時期ごとの得する額の横棒グラフ" aria-describedby="gain-bars-table">
+      <div class="bars" role="img" aria-label="時期ごとに1回で返したとき、返済総額が少なくなる額の横棒グラフ" aria-describedby="gain-bars-table">
         {rows.map((r) => {
           const best = r.slot === bestSlot;
           const pct = max > 0 && r.gain > 0 ? (r.gain / max) * 100 : 0;
@@ -86,11 +52,11 @@ export function GainBars({ out }: { out: CalcOutput }) {
       </div>
       <div class="sr-only">
         <table id="gain-bars-table">
-        <caption>時期ごとに1回だけ返した場合の得する額</caption>
+        <caption>時期ごとに1回で返したとき、返済総額が少なくなる額</caption>
         <thead>
           <tr>
             <th scope="col">時期</th>
-            <th scope="col">得する額</th>
+            <th scope="col">少なくなる額</th>
             <th scope="col">返す額</th>
             <th scope="col">印</th>
           </tr>

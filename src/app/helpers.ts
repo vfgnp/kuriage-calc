@@ -18,3 +18,4 @@ export {
 export { calendarOf, slotCount } from '../domain/time';
 export { SINGLE_MAX_SLOT } from '../calc/context';
 export { ratesFrom, taxLimitFrom, type FieldMessage } from '../domain/validate';
+export { fullDeductionAmount, fullDeductionBalance, fullDeductionBy } from '../domain/deduction';

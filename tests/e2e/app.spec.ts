@@ -52,18 +52,19 @@ async function openScenarioMenu(page: Page) {
   await page.getByRole('button', { name: /^シナリオ：/ }).click();
 }
 
-test('S5 既定値で「今すぐ」が最適、得する額 +168万円、しない場合の実質負担 758万円', async ({ page }) => {
+test('S5 既定値で「今すぐ」が最適、返済総額が168万円少なくなる', async ({ page }) => {
   await page.goto('./');
   await expect(headline(page)).toHaveText('繰上返済は今すぐがいちばん得');
-  await expect(gain(page)).toHaveText('+168万円');
+  await expect(gain(page)).toHaveText('168万円');
   await expect(page.locator('.headline-plan')).toHaveText('300万円を返す');
-  await expect(page.locator('.kpi', { hasText: 'しない場合の実質負担' })).toContainText('758万円');
+  await expect(page.locator('.kpi', { hasText: '返済総額（控除を差し引いた額）' })).toContainText('4,258万円 → 4,090万円');
+  await expect(page.getByText('満額ライン 3,000万円（控除21.0万円/年）')).toBeVisible();
 });
 
 test('S7 横幅 360px で横にはみ出さず、入力欄の文字は 16px 以上、見出しは 2 行以内', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('./');
-  await expect(gain(page)).toHaveText('+168万円');
+  await expect(gain(page)).toHaveText('168万円');
   await page.getByRole('button', { name: 'くわしく見る' }).click();
   await expect(page.getByText('計画の比較')).toBeVisible();
   const m = await page.evaluate(() => {
@@ -84,10 +85,10 @@ test('S7 横幅 360px で横にはみ出さず、入力欄の文字は 16px 以�
 test('入力を変えると計算し直し、再読み込みしても入力が残る', async ({ page }) => {
   await page.goto('./');
   await setBalance(page, '2000');
-  await expect(gain(page)).toHaveText('+152万円');
+  await expect(gain(page)).toHaveText('152万円');
   await page.reload();
   await expect(balance(page)).toHaveValue('2000');
-  await expect(gain(page)).toHaveText('+152万円');
+  await expect(gain(page)).toHaveText('152万円');
 });
 
 test('残高を消すと計算を止めて理由を出し、見出しから欄に移れる', async ({ page }) => {
@@ -122,7 +123,7 @@ test('T9 URL の往復：コピーした URL を別の端末で開くと、確�
   await captureClipboard(page);
   await page.goto('./');
   await setBalance(page, '2000');
-  await expect(gain(page)).toHaveText('+152万円');
+  await expect(gain(page)).toHaveText('152万円');
   await openScenarioMenu(page);
   await page.getByRole('button', { name: 'URL をコピー' }).click();
   await expect(page.getByText('URL をコピーしました。この URL には入力した金額が含まれます')).toBeVisible();
@@ -137,7 +138,7 @@ test('T9 URL の往復：コピーした URL を別の端末で開くと、確�
   await expect(p2.getByText('2,000万円')).toBeVisible();
   await p2.getByRole('button', { name: '読み込む' }).click();
   await expect(p2.getByLabel('今の残高')).toHaveValue('2000');
-  await expect(p2.locator('.headline-gain')).toHaveText('+152万円');
+  await expect(p2.locator('.headline-gain')).toHaveText('152万円');
   await expect(p2.getByText('読み込みました')).toBeVisible();
   expect(new URL(p2.url()).hash).toBe('');
   await other.close();
@@ -160,7 +161,7 @@ test('T9 JSON の往復：保存したファイルを別の端末で読み込む
   const other = await browser.newContext({ locale: 'ja-JP', timezoneId: 'Asia/Tokyo' });
   const p2 = await freshPage(other);
   await p2.goto('./');
-  await expect(p2.locator('.headline-gain')).toHaveText('+168万円');
+  await expect(p2.locator('.headline-gain')).toHaveText('168万円');
   await p2.locator('input[type="file"]').setInputFiles(file);
   await expect(p2.getByText('JSON の読み込み')).toBeVisible();
   await expect(p2.getByRole('checkbox', { name: 'E2E のシナリオ' })).toBeChecked();
@@ -206,8 +207,8 @@ test('S6 オフライン：一度開いたあとは、通信なしで起動・�
 
   await context.setOffline(true);
   await page.goto('./?debug=1');
-  await expect(gain(page)).toHaveText('+168万円');
+  await expect(gain(page)).toHaveText('168万円');
   await setBalance(page, '2000');
-  await expect(gain(page)).toHaveText('+152万円');
+  await expect(gain(page)).toHaveText('152万円');
   await context.setOffline(false);
 });

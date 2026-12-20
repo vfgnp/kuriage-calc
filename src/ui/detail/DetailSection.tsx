@@ -1,6 +1,7 @@
 // G くわしく見る：開閉（G-0）と、計画の比較・自分の計画・明細・シナリオ比較・控除の上限の計算補助。
 import { taxLimitFrom } from '../../app/helpers';
 import { ErrorBoundary } from '../common/ErrorBoundary';
+import { GainBars } from '../result/GainBars';
 import { useApp } from '../context';
 import { useField } from '../input/InputPanel';
 import { HINT } from '../text';
@@ -55,6 +56,7 @@ export function DetailSection() {
           <ErrorBoundary>
             {out && !blocked ? <PlanCompare out={out} /> : null}
           </ErrorBoundary>
+          <ErrorBoundary>{out && !blocked ? <div class="detail-block"><GainBars out={out} /></div> : null}</ErrorBoundary>
           <ErrorBoundary>
             <ManualPlanEditor out={blocked ? null : out} />
           </ErrorBoundary>

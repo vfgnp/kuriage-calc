@@ -71,7 +71,7 @@ export function RateChart() {
             height={Math.max(0, yOf(0) - yOf(r))}
             class={`bar${active === y ? ' is-active' : ''}`}
             onMouseEnter={() => setActive(y)}
-            onClick={() => setActive(active === y ? null : y)}
+            onClick={() => setActive(y)}
           >
             <title>{`${y === 0 ? '今年' : `${y}年後`} ${fmtRate(r)}`}</title>
           </rect>

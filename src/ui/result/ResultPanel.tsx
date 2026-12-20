@@ -1,10 +1,9 @@
 // B〜E 結果：計算中の表示、見出し、指標、時期ごとの得する額。
-import { SINGLE_MAX_SLOT, slotCount } from '../../app/helpers';
-import type { CalcInput, CalcOutput } from '../../domain/types';
+import type { CalcOutput } from '../../domain/types';
 import { fieldDomId, useApp } from '../context';
-import { DASH, exceedsYear, gain as fmtGain, rate as fmtRate, slotLabel, yen } from '../format';
+import { DASH, exceedsYear, rate as fmtRate, slotLabel, yen } from '../format';
 import { CALCULATING, E09, FIELD_LABEL, HEADLINE, I01, I02, KPI, S02, S03 } from '../text';
-import { GainBars, GainBarsPending } from './GainBars';
+import { DeductionView, DeductionViewPending } from './DeductionView';
 
 /** 得になる計画か（丸めの誤差より大きく得するときだけ）。 */
 export const GAIN_TOL = 1e-6;
@@ -50,7 +49,7 @@ function Headline({ out }: { out: CalcOutput }) {
   return (
     <div class="headline">
       <h2 class="headline-title">{title}</h2>
-      <p class="headline-gain">{ok ? fmtGain(plan.gain) : '0万円'}</p>
+      <p class="headline-gain">{ok ? yen(plan.gain) : '0万円'}</p>
       <p class="headline-note">{HEADLINE.gainNote}</p>
       {ok && n === 1 && first && <p class="headline-plan">{HEADLINE.repay(first.amount)}</p>}
       {ok && n >= 2 && (
@@ -64,7 +63,7 @@ function Headline({ out }: { out: CalcOutput }) {
       )}
       {ok && n >= 2 && singleFirst && single.gain > GAIN_TOL && (
         <p class="headline-single">
-          {HEADLINE.singleOnly(slotLabel(singleFirst.slot, thisYear), singleFirst.amount, fmtGain(single.gain))}
+          {HEADLINE.singleOnly(slotLabel(singleFirst.slot, thisYear), singleFirst.amount, yen(single.gain))}
         </p>
       )}
       {notices.map((t) => (
@@ -88,9 +87,9 @@ function PendingHeadline() {
   );
 }
 
-function Kpi({ name, value, sub }: { name: string; value: string; sub?: string }) {
+function Kpi({ name, value, sub, wide }: { name: string; value: string; sub?: string; wide?: boolean }) {
   return (
-    <div class="kpi">
+    <div class={`kpi${wide ? ' kpi-wide' : ''}`}>
       <p class="kpi-name">{name}</p>
       <p class="kpi-value">{value}</p>
       {sub && <p class="kpi-sub">{sub}</p>}
@@ -100,33 +99,39 @@ function Kpi({ name, value, sub }: { name: string; value: string; sub?: string }
 
 function KpiGrid({ out, blocked }: { out: CalcOutput | null; blocked: boolean }) {
   const { state, thisYear } = useApp();
-  const show = !blocked && out !== null;
+  const input = state.result.outputInput.value;
+  const show = !blocked && out !== null && input !== null;
   const ok = show && profitable(out);
-  const deductionRate = state.result.outputInput.value?.deduction.rate ?? 0;
+  const base = out?.base;
+  const best = ok ? out.budget.result : base;
+  const balance = input?.balance ?? 0;
+  const fromTo = (a: number, b: number) => (ok ? KPI.fromTo(yen(a), yen(b)) : yen(a));
   return (
     <div class="kpis">
-      <Kpi name={KPI.baseNet} value={show ? yen(out.base.net) : DASH} sub={KPI.netSub} />
-      <Kpi name={KPI.bestNet} value={ok ? yen(out.budget.result.net) : DASH} sub={KPI.netSub} />
+      <Kpi
+        wide
+        name={KPI.total}
+        value={show && base && best ? fromTo(balance + base.net, balance + best.net) : DASH}
+        sub={KPI.totalSub}
+      />
+      <Kpi
+        name={KPI.interest}
+        value={show && base && best ? yen(base.interest - best.interest) : DASH}
+        {...(show && base && best ? { sub: fromTo(base.interest, best.interest) } : {})}
+      />
       <Kpi
         name={KPI.deduction}
-        value={show ? yen(ok ? out.budget.result.deduction : out.base.deduction) : DASH}
-        {...(show ? { sub: KPI.deductionSub(yen(out.base.deduction)) } : {})}
+        value={show && base && best ? yen(base.deduction - best.deduction) : DASH}
+        {...(show && base && best ? { sub: fromTo(base.deduction, best.deduction) } : {})}
       />
       <Kpi
         name={KPI.exceeds}
         value={show ? exceedsYear(out.rateExceedsYear, thisYear) : DASH}
-        sub={KPI.exceedsSub(fmtRate(deductionRate))}
+        sub={KPI.exceedsSub(fmtRate(input?.deduction.rate ?? 0))}
       />
-      <Kpi name={KPI.baseLump} value={show ? yen(out.base.lump) : DASH} sub={KPI.lumpSub} />
-      <Kpi name={KPI.bestLump} value={ok ? yen(out.budget.result.lump) : DASH} sub={KPI.lumpSub} />
+      <Kpi name={KPI.lump} value={show && base && best ? fromTo(base.lump, best.lump) : DASH} sub={KPI.lumpSub} />
     </div>
   );
-}
-
-/** 時期ごとの得する額の行数の見込み（1回だけの最適と同じ数え方：最大 SINGLE_MAX_SLOT + 1 行、予算がなければ0行）。 */
-function pendingBarCount(i: CalcInput): number {
-  if (i.annualBudget <= 0 || i.totalBudget <= 0) return 0;
-  return Math.min(slotCount(i.termMonths, i.currentMonth), SINGLE_MAX_SLOT + 1);
 }
 
 export function ResultPanel() {
@@ -135,7 +140,6 @@ export function ResultPanel() {
   const errorFields = state.input.errorFields.value;
   const blocked = errorFields.length > 0;
   const out = output.value;
-  const pendingInput = out ? null : state.input.validation.value.input;
 
   return (
     <section class="panel result-panel" aria-labelledby="h-result" aria-busy={running.value}>
@@ -154,8 +158,7 @@ export function ResultPanel() {
       <div class={`result-body${slow.value ? ' is-dim' : ''}`}>
         {blocked ? <ErrorHeadline fields={errorFields} /> : out ? <Headline out={out} /> : <PendingHeadline />}
         <KpiGrid out={out} blocked={blocked} />
-        {!blocked && out && <GainBars out={out} />}
-        {!blocked && !out && pendingInput && <GainBarsPending count={pendingBarCount(pendingInput)} />}
+        {!blocked && out ? <DeductionView out={out} ok={profitable(out)} /> : <DeductionViewPending />}
       </div>
     </section>
   );

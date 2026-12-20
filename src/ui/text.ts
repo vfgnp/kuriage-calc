@@ -96,12 +96,53 @@ export const HEADLINE = {
   now: '繰上返済は今すぐがいちばん得',
   at: (when: string) => `繰上返済は${when}がいちばん得`,
   split: (n: number) => `${n}回に分けて返すのがいちばん得`,
-  gainNote: '繰上返済しない場合と比べて減る実質負担',
+  gainNote: '返済総額（控除を差し引いた額）が、繰上返済しない場合よりこれだけ少なくなります',
   repay: (amount: number) => `${yen(amount)}を返す`,
-  singleOnly: (when: string, amount: number, g: string) => `1回だけなら：${when} ${yen(amount)}で ${g}`,
+  singleOnly: (when: string, amount: number, g: string) => `1回で返すなら：${when}に${yen(amount)} → ${g}少なくなる`,
 };
 
 export const CALCULATING = '計算中…';
+
+/** 残高と控除の満額ライン（OUT-23）。 */
+export const DEDUCTION_VIEW = {
+  title: '残高と住宅ローン控除の満額ライン',
+  base: '繰上返済しない',
+  plan: '最適な計画',
+  lineLegend: (v: string, amount: string) => `満額ライン ${v}（控除${amount}万円/年）`,
+  band: (lastYear: number) => `控除を受ける期間（〜${lastYear}年）`,
+  thisYear: '今年',
+  man: (v: number) => v.toLocaleString('ja-JP'),
+  balanceAxis: 'ローン残高（万円・各年12月末）',
+  yearAxis: '年',
+  yearAxisDeduction: '年',
+  deductionAxis: '控除（万円/年）',
+  fullShort: '満額',
+  endBase: 'しない',
+  endPlan: '最適な計画',
+  totalTitle: '控除の合計',
+  totalBase: (v: string) => `しない ${v}`,
+  totalPlan: (v: string) => `計画 ${v}`,
+  prepayNote: (now: boolean, amount: string) => `${now ? '今すぐ' : '1月に'}${amount}返す`,
+  prepayLegend: (list: string) => `点線＝返す時期（${list}）`,
+  paidOff: '完済',
+  tipIdle: (balance: string) => `今の残高 ${balance}。グラフの年を押すと、その年末の残高と控除が出ます`,
+  balanceLabel: '年末の残高と、控除を満額もらえる残高の線',
+  deductionTitle: '毎年もらえる住宅ローン控除',
+  deductionLabel: '年ごとの控除額と満額の線',
+  tableCaption: '年末の残高と控除額',
+  tip: (year: number, base: string, plan: string | null, dBase: string | null, dPlan: string | null) =>
+    `${year}年末 残高 ${base}${plan ? `／計画 ${plan}` : ''}${dBase ? `・控除 ${dBase}${dPlan ? `／${dPlan}` : ''}万円` : ''}`,
+  lineWhy: (line: string, amount: string, why: string) =>
+    `年末の残高が${line}以上なら、控除は満額の${amount}万円です（${why}）。これより上の分は、繰上返済しても控除が減りません。`,
+  byCap: (cap: string) => `控除の対象になる残高の上限 ${cap}`,
+  byTax: (taxLimit: number, rate: string) => `引ける税額の上限 ${taxLimit}万円 ÷ 控除率 ${rate}`,
+  when: (who: string, year: number | null) =>
+    year === null ? `${who}：控除を受ける間、満額ラインを下回りません` : `${who}：${year}年末に満額ラインを下回り、その年から控除が減ります`,
+  tradeoff: (lost: string, saved: string, gain: string) =>
+    `最適な計画では、控除が合計${lost}減りますが、利息が${saved}減るので、返済総額は${gain}少なくなります。`,
+  noLoss: '最適な計画では、満額ラインより上の分だけを返すので、控除は減りません。',
+  noDeduction: '控除の入力がない（または残り0年）ので、満額ラインは描いていません。',
+};
 
 const LOAD_ERROR: Record<LoadErrorCode, string> = {
   tooLarge: '読み込めませんでした（ファイルが1 MBを超えています）',
@@ -159,15 +200,14 @@ export const L06 = (room: number) => `あと${room}件まで追加できます�
 export const UNSAVED_NAME = '保存していない入力';
 
 export const KPI = {
-  baseNet: 'しない場合の実質負担',
-  bestNet: '最適な計画の実質負担',
-  deduction: '控除でもらえる額（最適時）',
-  deductionSub: (v: string) => `しない場合 ${v}`,
+  total: '返済総額（控除を差し引いた額）',
+  totalSub: '元金 ＋ 利息 ＋ 手数料 − 控除。左がしない場合、右が最適な計画',
+  interest: '減る利息',
+  deduction: '減る控除',
+  fromTo: (a: string, b: string) => `${a} → ${b}`,
   exceeds: '金利が控除率を超える年',
   exceedsSub: (rate: string) => `控除率 ${rate}`,
-  baseLump: '最後に一括で残る額（しない場合）',
-  bestLump: '最後に一括で残る額（最適な計画）',
-  netSub: '利息 − 控除 ＋ 手数料',
+  lump: '最後に一括で残る額',
   lumpSub: '満期の時点で残る元金と未払利息',
 };
 
