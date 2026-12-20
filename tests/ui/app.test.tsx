@@ -86,6 +86,29 @@ describe('起動と既定値', () => {
     expect(view.container.querySelector('.deduction-view .chart-tip')!.textContent).toBe('2031年末 残高 2,979万円／計画 2,652万円・控除 20.9／18.6万円');
   });
 
+  it('毎月の返済額が利息に足りないときは、結果の上に残高の桁を確かめるよう出す', async () => {
+    const storage = new MemoryStorage();
+    // 6,315.8万円のつもりで 63,158万円と入れた例（金利 0.75%、毎月17.5万円）
+    const rates = [{ fromYear: 0, rate: 0.75 }];
+    storage.setItem(
+      KEYS.current,
+      JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, balance: 63158, monthlyPayment: 17.5, rates }, scenarioId: null } }),
+    );
+    await setup({ storage });
+    expect(await screen.findByText('残高の桁を確かめてください')).toBeTruthy();
+    expect(
+      screen.getByText('残高 63,158万円だと、最初の毎月の利息は約39.5万円で、毎月の返済額 17.5万円より多くなります。このままでは元金が減らず、利息が積み上がるので、結果が極端な数字になります。'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '残高の欄へ' }));
+    expect(document.activeElement).toBe(field('今の残高'));
+  });
+
+  it('返済額が足りていれば、残高の桁の注意は出さない', async () => {
+    await setup();
+    await screen.findByText('繰上返済は今すぐがいちばん得');
+    expect(screen.queryByText('残高の桁を確かめてください')).toBeNull();
+  });
+
   it('税額の上限が小さいときは、上限 ÷ 控除率 が満額ライン', async () => {
     const storage = new MemoryStorage();
     storage.setItem(KEYS.current, JSON.stringify({ version: 1, data: { input: { ...DEFAULT_STORED, taxLimit: 14 }, scenarioId: null } }));

@@ -350,6 +350,16 @@ select {
   margin-top: 6px;
   color: var(--sub);
 }
+.notice.notice-strong {
+  margin: 0 0 12px;
+  border-left-width: 4px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.notice-title {
+  font-weight: 700;
+  color: var(--warn);
+}
 .notice {
   margin-top: 6px;
   font-size: 14px;
